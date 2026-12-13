@@ -1,0 +1,182 @@
+{
+  "entities": {
+    "AvatarConfig": {
+      "title": "AvatarConfig",
+      "description": "Public 3D avatar customization appearance.",
+      "type": "object",
+      "properties": {
+        "gender": { "type": "string", "enum": ["female", "male"], "maxLength": 10 },
+        "skinTone": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$", "maxLength": 7 },
+        "hairStyle": { "type": "string", "enum": ["waves", "bob", "pompadour", "fade", "ponytail", "afro"], "maxLength": 20 },
+        "hairColor": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$", "maxLength": 7 },
+        "outfit": { "type": "string", "enum": ["resort_linen", "neon_jacket", "evening_silk", "street_hoodie", "yacht_blazer"], "maxLength": 30 },
+        "outfitColor": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$", "maxLength": 7 },
+        "accessory": { "type": "string", "enum": ["none", "aviators", "neon_visor", "gold_chain"], "maxLength": 20 },
+        "facePreset": { "type": "string", "enum": ["warm", "sharp", "playful"], "maxLength": 20 }
+      },
+      "required": ["gender", "skinTone", "hairStyle", "hairColor", "outfit", "outfitColor", "accessory", "facePreset"]
+    },
+    "PublicProfile": {
+      "title": "PublicProfile",
+      "description": "Public player appearance and social status without PII.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "username": { "type": "string", "minLength": 2, "maxLength": 24, "pattern": "^[a-zA-Z0-9_ ]+$" },
+        "bio": { "type": "string", "maxLength": 160 },
+        "status": { "type": "string", "enum": ["online", "idle", "offline"], "maxLength": 12 },
+        "district": { "type": "string", "maxLength": 40 },
+        "avatar": { "type": "object", "$ref": "#/entities/AvatarConfig" },
+        "equippedVehicleId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 40 },
+        "equippedVehicleColor": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$", "maxLength": 7 },
+        "isAgeVerified": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "username", "bio", "status", "district", "avatar", "equippedVehicleId", "equippedVehicleColor", "isAgeVerified", "createdAt", "updatedAt"]
+    },
+    "PrivateAccount": {
+      "title": "PrivateAccount",
+      "description": "Owner-only PII, age assurance, currency, inventory, and privacy settings.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "email": { "type": "string", "maxLength": 120 },
+        "birthYear": { "type": "integer" },
+        "isAgeVerified": { "type": "boolean" },
+        "viceCoins": { "type": "integer" },
+        "ownedVehicles": { "type": "array" },
+        "ownedOutfits": { "type": "array" },
+        "ownedEmotes": { "type": "array" },
+        "ownedApartments": { "type": "array" },
+        "privacyAllowInvites": { "type": "boolean" },
+        "privacyShowOnline": { "type": "boolean" },
+        "qualityPreset": { "type": "string", "enum": ["low", "medium", "high"], "maxLength": 10 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "birthYear", "isAgeVerified", "viceCoins", "ownedVehicles", "ownedOutfits", "ownedEmotes", "ownedApartments", "privacyAllowInvites", "privacyShowOnline", "qualityPreset", "createdAt", "updatedAt"]
+    },
+    "SocialRequest": {
+      "title": "SocialRequest",
+      "description": "Consent-gated friend, ride, date, or relationship progression invitation.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "fromUid": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "fromName": { "type": "string", "minLength": 1, "maxLength": 24 },
+        "toUid": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "toName": { "type": "string", "minLength": 1, "maxLength": 24 },
+        "kind": { "type": "string", "enum": ["friend", "cafe_date", "beach_date", "rooftop_date", "nightclub_date", "city_ride", "yacht_date", "relationship_upgrade"], "maxLength": 30 },
+        "status": { "type": "string", "enum": ["pending", "accepted", "declined", "cancelled"], "maxLength": 15 },
+        "locationId": { "type": "string", "maxLength": 40 },
+        "targetStage": { "type": "string", "maxLength": 30 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "fromUid", "fromName", "toUid", "toName", "kind", "status", "locationId", "targetStage", "createdAt", "updatedAt"]
+    },
+    "Relationship": {
+      "title": "Relationship",
+      "description": "Mutual relationship progression record between two players.",
+      "type": "object",
+      "properties": {
+        "uidA": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "uidB": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "stage": { "type": "string", "enum": ["friends", "getting_closer", "dating", "virtual_couple"], "maxLength": 20 },
+        "affinityPoints": { "type": "integer" },
+        "sharedMemories": { "type": "array" },
+        "coupleTitle": { "type": "string", "maxLength": 40 },
+        "initiatedBy": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "pendingStageProposal": { "type": "string", "maxLength": 20 },
+        "proposalBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uidA", "uidB", "stage", "affinityPoints", "sharedMemories", "coupleTitle", "initiatedBy", "pendingStageProposal", "proposalBy", "createdAt", "updatedAt"]
+    },
+    "Conversation": {
+      "title": "Conversation",
+      "description": "Private 1-on-1 conversation header between two verified players.",
+      "type": "object",
+      "properties": {
+        "uidA": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "uidB": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "lastMessagePreview": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uidA", "uidB", "lastMessagePreview", "createdAt", "updatedAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Individual message inside a private conversation.",
+      "type": "object",
+      "properties": {
+        "senderId": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "text": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "kind": { "type": "string", "enum": ["text", "suggested", "gift", "date_moment"], "maxLength": 20 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["senderId", "text", "kind", "createdAt"]
+    },
+    "UserBlock": {
+      "title": "UserBlock",
+      "description": "Block record preventing interactions between two players.",
+      "type": "object",
+      "properties": {
+        "blockerUid": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "blockedUid": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["blockerUid", "blockedUid", "createdAt"]
+    },
+    "SafetyReport": {
+      "title": "SafetyReport",
+      "description": "User safety report for harassment, spam, underage concerns, or spoofing.",
+      "type": "object",
+      "properties": {
+        "reporterUid": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "reportedUid": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 128 },
+        "reason": { "type": "string", "enum": ["harassment", "spam", "inappropriate_chat", "underage_concern", "position_spoofing", "other"], "maxLength": 30 },
+        "details": { "type": "string", "minLength": 1, "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["reporterUid", "reportedUid", "reason", "details", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/publicProfiles/{userId}": {
+      "schema": { "$ref": "#/entities/PublicProfile" },
+      "description": "Public player profiles without PII."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/PrivateAccount" },
+      "description": "Owner-only private account, age verification, currency, and inventory."
+    },
+    "/socialRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/SocialRequest" },
+      "description": "Mutual-consent friend, date, ride, and relationship requests."
+    },
+    "/relationships/{relId}": {
+      "schema": { "$ref": "#/entities/Relationship" },
+      "description": "Mutual relationships between pairs of players."
+    },
+    "/conversations/{convId}": {
+      "schema": { "$ref": "#/entities/Conversation" },
+      "description": "1-on-1 private conversation threads."
+    },
+    "/conversations/{convId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Messages belonging to a 1-on-1 conversation."
+    },
+    "/blocks/{blockId}": {
+      "schema": { "$ref": "#/entities/UserBlock" },
+      "description": "Player block records."
+    },
+    "/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/SafetyReport" },
+      "description": "Player safety and moderation reports."
+    }
+  }
+}

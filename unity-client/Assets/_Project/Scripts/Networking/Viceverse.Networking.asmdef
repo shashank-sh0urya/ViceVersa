@@ -1,0 +1,21 @@
+{
+  "name": "Viceverse.Networking",
+  "rootNamespace": "Viceverse.Networking",
+  "references": [
+    "Viceverse.Core",
+    "Viceverse.Player",
+    "Viceverse.Environment",
+    "Fusion.Runtime",
+    "Newtonsoft.Json",
+    "Unity.TextMeshPro"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [],
+  "versionDefines": [],
+  "noEngineReferences": false
+}

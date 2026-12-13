@@ -1,0 +1,20 @@
+{
+  "name": "Viceverse.Vehicles",
+  "rootNamespace": "Viceverse.Vehicles",
+  "references": [
+    "Viceverse.Core",
+    "Viceverse.Player",
+    "Viceverse.Networking",
+    "Fusion.Runtime",
+    "Unity.TextMeshPro"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [],
+  "versionDefines": [],
+  "noEngineReferences": false
+}
