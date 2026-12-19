@@ -1,4 +1,68 @@
 import * as THREE from 'three';
+import type { TimeOfDay } from '../types/game';
+
+export function createSkyTexture(
+  skyTop: string,
+  horizon: string,
+  timeOfDay: TimeOfDay,
+): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 1024;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d')!;
+  const palettes: Record<TimeOfDay, { middle: string; glow: string; cloudAlpha: number }> = {
+    sunrise: { middle: '#815b95', glow: '#ffc39e', cloudAlpha: 0.16 },
+    day: { middle: '#4d91d0', glow: '#d9f3ff', cloudAlpha: 0.2 },
+    sunset: { middle: '#66477f', glow: '#ffac91', cloudAlpha: 0.2 },
+    night: { middle: '#111a3d', glow: '#382a5c', cloudAlpha: 0.08 },
+  };
+  const palette = palettes[timeOfDay];
+  const gradient = ctx.createLinearGradient(0, 0, 0, canvas.height);
+  gradient.addColorStop(0, skyTop);
+  gradient.addColorStop(0.36, palette.middle);
+  gradient.addColorStop(0.5, palette.glow);
+  gradient.addColorStop(0.72, horizon);
+  gradient.addColorStop(1, palette.glow);
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  const sunGlow = ctx.createRadialGradient(790, 265, 4, 790, 265, 190);
+  sunGlow.addColorStop(0, timeOfDay === 'night' ? 'rgba(147,197,253,0.22)' : 'rgba(255,218,181,0.42)');
+  sunGlow.addColorStop(1, 'rgba(255,218,181,0)');
+  ctx.fillStyle = sunGlow;
+  ctx.fillRect(580, 55, 420, 420);
+
+  ctx.globalAlpha = palette.cloudAlpha;
+  for (let i = 0; i < 22; i++) {
+    const x = (i * 197 + 43) % canvas.width;
+    const y = 105 + ((i * 67) % 170);
+    const width = 90 + ((i * 31) % 110);
+    const cloud = ctx.createLinearGradient(x - width / 2, 0, x + width / 2, 0);
+    cloud.addColorStop(0, 'rgba(255,255,255,0)');
+    cloud.addColorStop(0.5, 'rgba(255,255,255,0.9)');
+    cloud.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = cloud;
+    ctx.beginPath();
+    ctx.ellipse(x, y, width / 2, 7 + (i % 5) * 2, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+
+  if (timeOfDay === 'night') {
+    for (let i = 0; i < 130; i++) {
+      const x = (i * 367 + 29) % canvas.width;
+      const y = (i * 131 + 17) % 240;
+      const alpha = 0.25 + (i % 5) * 0.12;
+      ctx.fillStyle = `rgba(226,232,255,${alpha})`;
+      ctx.fillRect(x, y, i % 9 === 0 ? 2 : 1, i % 9 === 0 ? 2 : 1);
+    }
+  }
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 4;
+  return texture;
+}
 
 export function createAsphaltTexture(maxAnisotropy = 8): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');

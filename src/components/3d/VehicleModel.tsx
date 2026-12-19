@@ -21,10 +21,11 @@ export function VehicleModel({
   hasDriver = false,
   onClick,
 }: VehicleModelProps) {
-  const wheelFL = useRef<THREE.Mesh>(null);
-  const wheelFR = useRef<THREE.Mesh>(null);
-  const wheelRL = useRef<THREE.Mesh>(null);
-  const wheelRR = useRef<THREE.Mesh>(null);
+  const vehicleRef = useRef<THREE.Group>(null);
+  const wheelFL = useRef<THREE.Group>(null);
+  const wheelFR = useRef<THREE.Group>(null);
+  const wheelRL = useRef<THREE.Group>(null);
+  const wheelRR = useRef<THREE.Group>(null);
 
   const shadowTex = useMemo(() => createContactShadowTexture(), []);
   const isMoto = spec.category === 'Motorcycle';
@@ -32,7 +33,31 @@ export function VehicleModel({
   const isCabrio = spec.category === 'Convertible';
   const isSport = spec.category === 'Sports Car';
 
-  useFrame((_state, delta) => {
+  useFrame((state, delta) => {
+    const speedRatio = THREE.MathUtils.clamp(Math.abs(speed) / spec.maxSpeed, 0, 1);
+    if (vehicleRef.current) {
+      const lean = -steerAngle * speedRatio * (isMoto ? 0.18 : 0.045);
+      const suspension = Math.sin(state.clock.elapsedTime * 14) * speedRatio * 0.018;
+      vehicleRef.current.rotation.z = THREE.MathUtils.damp(
+        vehicleRef.current.rotation.z,
+        lean,
+        7,
+        delta,
+      );
+      vehicleRef.current.rotation.x = THREE.MathUtils.damp(
+        vehicleRef.current.rotation.x,
+        speed < -0.5 ? -speedRatio * 0.018 : speedRatio * 0.018,
+        7,
+        delta,
+      );
+      vehicleRef.current.position.y = THREE.MathUtils.damp(
+        vehicleRef.current.position.y,
+        suspension,
+        9,
+        delta,
+      );
+    }
+
     const spin = speed * delta * 2.4;
     [wheelFL.current, wheelFR.current, wheelRL.current, wheelRR.current].forEach((w) => {
       if (w) w.rotation.x += spin;
@@ -44,6 +69,7 @@ export function VehicleModel({
   if (isMoto) {
     return (
       <group
+        ref={vehicleRef}
         onClick={(e) => {
           if (onClick) {
             e.stopPropagation();
@@ -56,14 +82,26 @@ export function VehicleModel({
           <meshBasicMaterial map={shadowTex} transparent depthWrite={false} opacity={0.55} />
         </mesh>
         {/* Front & Rear Wheels */}
-        <mesh ref={wheelFL} position={[0, 0.34, 0.8]} rotation={[0, 0, Math.PI / 2]} castShadow>
-          <cylinderGeometry args={[0.34, 0.34, 0.18, 16]} />
-          <meshStandardMaterial color="#0f172a" roughness={0.85} />
-        </mesh>
-        <mesh ref={wheelRL} position={[0, 0.34, -0.8]} rotation={[0, 0, Math.PI / 2]} castShadow>
-          <cylinderGeometry args={[0.36, 0.36, 0.22, 16]} />
-          <meshStandardMaterial color="#0f172a" roughness={0.85} />
-        </mesh>
+        <group ref={wheelFL} position={[0, 0.34, 0.8]} rotation={[0, 0, Math.PI / 2]}>
+          <mesh castShadow>
+            <cylinderGeometry args={[0.34, 0.34, 0.18, 20]} />
+            <meshStandardMaterial color="#0a0d14" roughness={0.84} />
+          </mesh>
+          <mesh rotation={[-Math.PI / 2, 0, 0]}>
+            <torusGeometry args={[0.21, 0.035, 8, 20]} />
+            <meshStandardMaterial color="#cbd5e1" metalness={0.86} roughness={0.24} />
+          </mesh>
+        </group>
+        <group ref={wheelRL} position={[0, 0.34, -0.8]} rotation={[0, 0, Math.PI / 2]}>
+          <mesh castShadow>
+            <cylinderGeometry args={[0.36, 0.36, 0.22, 20]} />
+            <meshStandardMaterial color="#0a0d14" roughness={0.84} />
+          </mesh>
+          <mesh rotation={[-Math.PI / 2, 0, 0]}>
+            <torusGeometry args={[0.22, 0.035, 8, 20]} />
+            <meshStandardMaterial color="#cbd5e1" metalness={0.86} roughness={0.24} />
+          </mesh>
+        </group>
         {/* Sculpted Frame & Tank */}
         <mesh position={[0, 0.68, 0]} castShadow>
           <boxGeometry args={[0.42, 0.42, 1.55]} />
@@ -96,6 +134,7 @@ export function VehicleModel({
 
   return (
     <group
+      ref={vehicleRef}
       onClick={(e) => {
         if (onClick) {
           e.stopPropagation();
@@ -140,6 +179,59 @@ export function VehicleModel({
         </group>
       )}
 
+      {!isCabrio && (
+        <group>
+          <mesh
+            position={[0, wheelY + bodyH + cabinH * 0.53, -0.15 + spec.length * 0.27]}
+            rotation={[-0.22, 0, 0]}
+          >
+            <boxGeometry args={[spec.width * 0.72, cabinH * 0.48, spec.length * 0.2]} />
+            <meshPhysicalMaterial
+              color="#9bdcf5"
+              transparent
+              opacity={0.28}
+              metalness={0.35}
+              roughness={0.12}
+              clearcoat={1}
+              depthWrite={false}
+            />
+          </mesh>
+          {[-1, 1].map((side) => (
+            <mesh
+              key={side}
+              position={[side * (spec.width * 0.425), wheelY + bodyH + cabinH * 0.45, -0.13]}
+              rotation={[0, 0, side * 0.12]}
+            >
+              <boxGeometry args={[0.035, cabinH * 0.48, spec.length * 0.38]} />
+              <meshPhysicalMaterial
+                color="#82c7ed"
+                transparent
+                opacity={0.24}
+                metalness={0.3}
+                roughness={0.14}
+                clearcoat={1}
+                depthWrite={false}
+              />
+            </mesh>
+          ))}
+          <mesh
+            position={[0, wheelY + bodyH + cabinH * 0.51, -0.15 - spec.length * 0.27]}
+            rotation={[0.2, 0, 0]}
+          >
+            <boxGeometry args={[spec.width * 0.66, cabinH * 0.38, spec.length * 0.16]} />
+            <meshPhysicalMaterial
+              color="#82c7ed"
+              transparent
+              opacity={0.22}
+              metalness={0.3}
+              roughness={0.14}
+              clearcoat={1}
+              depthWrite={false}
+            />
+          </mesh>
+        </group>
+      )}
+
       {/* Sport Rear Wing */}
       {isSport && (
         <mesh position={[0, wheelY + bodyH + 0.24, -spec.length / 2 + 0.28]}>
@@ -170,23 +262,37 @@ export function VehicleModel({
         <meshStandardMaterial color="#22d3ee" emissive="#22d3ee" emissiveIntensity={hasDriver ? 1.5 : 0.25} />
       </mesh>
 
+      <mesh position={[0, wheelY + bodyH * 0.3, spec.length / 2 + 0.035]}>
+        <boxGeometry args={[spec.width * 0.32, bodyH * 0.18, 0.04]} />
+        <meshStandardMaterial color="#111827" roughness={0.45} metalness={0.3} />
+      </mesh>
+      <mesh position={[0, wheelY + bodyH * 0.32, spec.length / 2 + 0.062]}>
+        <boxGeometry args={[spec.width * 0.24, 0.035, 0.012]} />
+        <meshStandardMaterial color="#cbd5e1" metalness={0.5} roughness={0.35} />
+      </mesh>
+
       {/* 4 Wheels */}
-      <mesh ref={wheelFL} position={[-halfX, wheelY, halfZ]} rotation={[0, 0, Math.PI / 2]} castShadow>
-        <cylinderGeometry args={[wheelR, wheelR, 0.28, 16]} />
-        <meshStandardMaterial color="#0f172a" roughness={0.85} />
-      </mesh>
-      <mesh ref={wheelFR} position={[halfX, wheelY, halfZ]} rotation={[0, 0, Math.PI / 2]} castShadow>
-        <cylinderGeometry args={[wheelR, wheelR, 0.28, 16]} />
-        <meshStandardMaterial color="#0f172a" roughness={0.85} />
-      </mesh>
-      <mesh ref={wheelRL} position={[-halfX, wheelY, -halfZ]} rotation={[0, 0, Math.PI / 2]} castShadow>
-        <cylinderGeometry args={[wheelR, wheelR, 0.28, 16]} />
-        <meshStandardMaterial color="#0f172a" roughness={0.85} />
-      </mesh>
-      <mesh ref={wheelRR} position={[halfX, wheelY, -halfZ]} rotation={[0, 0, Math.PI / 2]} castShadow>
-        <cylinderGeometry args={[wheelR, wheelR, 0.28, 16]} />
-        <meshStandardMaterial color="#0f172a" roughness={0.85} />
-      </mesh>
+      {[
+        { ref: wheelFL, x: -halfX, z: halfZ, radius: wheelR },
+        { ref: wheelFR, x: halfX, z: halfZ, radius: wheelR },
+        { ref: wheelRL, x: -halfX, z: -halfZ, radius: wheelR },
+        { ref: wheelRR, x: halfX, z: -halfZ, radius: wheelR },
+      ].map(({ ref, x, z, radius }, index) => (
+        <group key={index} ref={ref} position={[x, wheelY, z]} rotation={[0, 0, Math.PI / 2]}>
+          <mesh castShadow>
+            <cylinderGeometry args={[radius, radius, 0.28, 20]} />
+            <meshStandardMaterial color="#0a0d14" roughness={0.84} />
+          </mesh>
+          <mesh rotation={[-Math.PI / 2, 0, 0]}>
+            <torusGeometry args={[radius * 0.64, 0.045, 8, 20]} />
+            <meshStandardMaterial color="#cbd5e1" metalness={0.86} roughness={0.24} />
+          </mesh>
+          <mesh>
+            <cylinderGeometry args={[radius * 0.2, radius * 0.2, 0.09, 12]} />
+            <meshStandardMaterial color="#94a3b8" metalness={0.9} roughness={0.22} />
+          </mesh>
+        </group>
+      ))}
     </group>
   );
 }

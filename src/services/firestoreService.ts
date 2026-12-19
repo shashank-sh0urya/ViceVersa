@@ -41,27 +41,20 @@ export async function fetchUserAccount(uid: string): Promise<{
 }> {
   const pubPath = `publicProfiles/${uid}`;
   const privPath = `users/${uid}/private/account`;
-  let publicProfile: PublicProfile | null = null;
-  let privateAccount: PrivateAccount | null = null;
-
-  try {
-    const pubSnap = await getDoc(doc(db, 'publicProfiles', uid));
-    if (pubSnap.exists()) {
-      publicProfile = pubSnap.data() as PublicProfile;
-    }
-  } catch (err) {
-    handleFirestoreError(err, OperationType.GET, pubPath);
-  }
-
-  try {
-    const privSnap = await getDoc(doc(db, 'users', uid, 'private', 'account'));
-    if (privSnap.exists()) {
-      privateAccount = privSnap.data() as PrivateAccount;
-    }
-  } catch (err) {
-    handleFirestoreError(err, OperationType.GET, privPath);
-  }
-
+  const [publicProfile, privateAccount] = await Promise.all([
+    getDoc(doc(db, 'publicProfiles', uid))
+      .then((snap) => (snap.exists() ? (snap.data() as PublicProfile) : null))
+      .catch((err) => {
+        handleFirestoreError(err, OperationType.GET, pubPath);
+        return null;
+      }),
+    getDoc(doc(db, 'users', uid, 'private', 'account'))
+      .then((snap) => (snap.exists() ? (snap.data() as PrivateAccount) : null))
+      .catch((err) => {
+        handleFirestoreError(err, OperationType.GET, privPath);
+        return null;
+      }),
+  ]);
   return { publicProfile, privateAccount };
 }
 

@@ -7,6 +7,7 @@ import { CITY_BUILDINGS, DISTRICTS, VENUES } from '../../shared/worldData';
 import {
   createAsphaltTexture,
   createBuildingFacadeTexture,
+  createSkyTexture,
   createSidewalkTexture,
   createWaterNormalTexture,
 } from '../../utils/proceduralTextures';
@@ -97,8 +98,21 @@ export function CityEnvironment({
   const palmCrownRef = useRef<THREE.InstancedMesh>(null);
   const lampPostRef = useRef<THREE.InstancedMesh>(null);
   const lampBulbRef = useRef<THREE.InstancedMesh>(null);
+  const lampPoolRef = useRef<THREE.InstancedMesh>(null);
+  const palmFrondRef = useRef<THREE.InstancedMesh>(null);
+  const skyDomeRef = useRef<THREE.Mesh>(null);
 
   const preset = LIGHTING_PRESETS[timeOfDay];
+  const skyTexture = useMemo(
+    () => createSkyTexture(preset.skyTop, preset.fogColor, timeOfDay),
+    [preset.fogColor, preset.skyTop, timeOfDay],
+  );
+  const sunPosition = useMemo(
+    () => new THREE.Vector3(...preset.sunPos).setLength(700),
+    [preset.sunPos],
+  );
+
+  useEffect(() => () => skyTexture.dispose(), [skyTexture]);
 
   // Studio environment reflections (PMREMGenerator + RoomEnvironment)
   useEffect(() => {
@@ -160,7 +174,10 @@ export function CityEnvironment({
     // Ocean Boulevard coastal palm row
     for (let z = -110; z <= 95; z += 18) {
       pts.push([108, 0, z]);
-      pts.push([90, 0, z + 9]);
+      // Leave the default spawn's camera line clear.
+      if (Math.hypot(90 - 88, z + 9 + 16) > 12) {
+        pts.push([90, 0, z + 9]);
+      }
     }
     // Romance District & Downtown avenue palms
     for (let x = -115; x <= 60; x += 28) {
@@ -186,7 +203,7 @@ export function CityEnvironment({
   useEffect(() => {
     const dummy = new THREE.Object3D();
     const color = new THREE.Color();
-    if (palmTrunkRef.current && palmCrownRef.current) {
+    if (palmTrunkRef.current && palmCrownRef.current && palmFrondRef.current) {
       palmPositions.forEach(([x, y, z], idx) => {
         const scale = 0.85 + ((idx * 17) % 10) * 0.03;
         dummy.position.set(x, y + 3.4 * scale, z);
@@ -195,23 +212,41 @@ export function CityEnvironment({
         dummy.updateMatrix();
         palmTrunkRef.current!.setMatrixAt(idx, dummy.matrix);
 
-        dummy.position.set(x, y + 6.9 * scale, z);
+        dummy.position.set(x, y + 6.7 * scale, z);
         dummy.rotation.set(0, idx * 0.7, 0);
-        dummy.scale.set(scale * 1.1, scale * 0.85, scale * 1.1);
+        dummy.scale.setScalar(scale);
         dummy.updateMatrix();
         palmCrownRef.current!.setMatrixAt(idx, dummy.matrix);
 
-        color.setHSL(0.35 + ((idx % 4) - 2) * 0.02, 0.58, 0.32 + (idx % 3) * 0.04);
+        color.setHSL(0.35 + ((idx % 4) - 2) * 0.02, 0.58, 0.28 + (idx % 3) * 0.035);
         palmCrownRef.current!.setColorAt(idx, color);
+
+        for (let leaf = 0; leaf < 6; leaf++) {
+          const angle = (leaf / 6) * Math.PI * 2 + idx * 0.37;
+          dummy.position.set(x, y + 6.55 * scale, z);
+          dummy.quaternion.setFromUnitVectors(
+            new THREE.Vector3(0, 1, 0),
+            new THREE.Vector3(Math.cos(angle), -0.42, Math.sin(angle)).normalize(),
+          );
+          dummy.scale.set(scale, scale, scale);
+          dummy.updateMatrix();
+          const leafIndex = idx * 6 + leaf;
+          palmFrondRef.current!.setMatrixAt(leafIndex, dummy.matrix);
+          color.setHSL(0.34 + ((idx + leaf) % 5) * 0.009, 0.6, 0.27 + ((idx + leaf) % 3) * 0.035);
+          palmFrondRef.current!.setColorAt(leafIndex, color);
+        }
       });
       palmTrunkRef.current.instanceMatrix.needsUpdate = true;
       palmCrownRef.current.instanceMatrix.needsUpdate = true;
+      palmFrondRef.current.instanceMatrix.needsUpdate = true;
       if (palmCrownRef.current.instanceColor) palmCrownRef.current.instanceColor.needsUpdate = true;
+      if (palmFrondRef.current.instanceColor) palmFrondRef.current.instanceColor.needsUpdate = true;
       palmTrunkRef.current.computeBoundingSphere();
       palmCrownRef.current.computeBoundingSphere();
+      palmFrondRef.current.computeBoundingSphere();
     }
 
-    if (lampPostRef.current && lampBulbRef.current) {
+    if (lampPostRef.current && lampBulbRef.current && lampPoolRef.current) {
       lampPositions.forEach(([x, y, z], idx) => {
         dummy.position.set(x, y + 2.6, z);
         dummy.rotation.set(0, 0, 0);
@@ -222,11 +257,19 @@ export function CityEnvironment({
         dummy.position.set(x, y + 5.25, z);
         dummy.updateMatrix();
         lampBulbRef.current!.setMatrixAt(idx, dummy.matrix);
+
+        dummy.position.set(x, 0.035, z);
+        dummy.rotation.set(-Math.PI / 2, 0, 0);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        lampPoolRef.current!.setMatrixAt(idx, dummy.matrix);
       });
       lampPostRef.current.instanceMatrix.needsUpdate = true;
       lampBulbRef.current.instanceMatrix.needsUpdate = true;
+      lampPoolRef.current.instanceMatrix.needsUpdate = true;
       lampPostRef.current.computeBoundingSphere();
       lampBulbRef.current.computeBoundingSphere();
+      lampPoolRef.current.computeBoundingSphere();
     }
   }, [palmPositions, lampPositions]);
 
@@ -247,6 +290,9 @@ export function CityEnvironment({
   useEffect(() => () => particleGeo.dispose(), [particleGeo]);
 
   useFrame((state, delta) => {
+    if (skyDomeRef.current) {
+      skyDomeRef.current.rotation.y = state.clock.elapsedTime * 0.0015;
+    }
     if (waterMatRef.current && waterMatRef.current.normalMap) {
       waterMatRef.current.normalMap.offset.x += delta * 0.018;
       waterMatRef.current.normalMap.offset.y += delta * 0.012;
@@ -260,6 +306,34 @@ export function CityEnvironment({
 
   return (
     <group>
+      <mesh ref={skyDomeRef} frustumCulled={false} renderOrder={-100}>
+        <sphereGeometry args={[790, 48, 32]} />
+        <meshBasicMaterial
+          map={skyTexture}
+          side={THREE.BackSide}
+          depthWrite={false}
+          fog={false}
+          toneMapped={false}
+        />
+      </mesh>
+      <group position={sunPosition}>
+        <mesh>
+          <sphereGeometry args={[10, 24, 24]} />
+          <meshBasicMaterial color={timeOfDay === 'night' ? '#b9d9ff' : '#fff1d2'} toneMapped={false} />
+        </mesh>
+        <mesh>
+          <sphereGeometry args={[26, 24, 24]} />
+          <meshBasicMaterial
+            color={timeOfDay === 'night' ? '#7cb9ff' : '#ffba9a'}
+            transparent
+            opacity={0.14}
+            blending={THREE.AdditiveBlending}
+            depthWrite={false}
+            toneMapped={false}
+          />
+        </mesh>
+      </group>
+
       {/* Balanced 3-Point Atmospheric Lighting Rig */}
       <hemisphereLight args={[preset.hemiSky, preset.hemiGround, preset.hemiIntensity]} />
       <directionalLight
@@ -544,8 +618,16 @@ export function CityEnvironment({
         <meshStandardMaterial color="#5c4033" roughness={0.9} />
       </instancedMesh>
       <instancedMesh ref={palmCrownRef} args={[undefined, undefined, palmPositions.length]} castShadow={!isSoftwareGl}>
-        <coneGeometry args={[2.5, 1.9, 7]} />
+        <sphereGeometry args={[0.72, 8, 8]} />
         <meshStandardMaterial roughness={0.72} />
+      </instancedMesh>
+      <instancedMesh
+        ref={palmFrondRef}
+        args={[undefined, undefined, palmPositions.length * 6]}
+        castShadow={!isSoftwareGl}
+      >
+        <coneGeometry args={[0.48, 5.4, 5]} />
+        <meshStandardMaterial color="#3f7d45" roughness={0.86} />
       </instancedMesh>
 
       {/* Instanced Neon Streetlamps */}
@@ -556,6 +638,16 @@ export function CityEnvironment({
       <instancedMesh ref={lampBulbRef} args={[undefined, undefined, lampPositions.length]}>
         <sphereGeometry args={[0.25, 8, 8]} />
         <meshStandardMaterial color="#67e8f9" emissive="#22d3ee" emissiveIntensity={preset.neonBoost * 1.1} />
+      </instancedMesh>
+      <instancedMesh ref={lampPoolRef} args={[undefined, undefined, lampPositions.length]}>
+        <circleGeometry args={[2.4, 20]} />
+        <meshBasicMaterial
+          color="#51d9f4"
+          transparent
+          opacity={timeOfDay === 'day' ? 0.025 : 0.09}
+          blending={THREE.AdditiveBlending}
+          depthWrite={false}
+        />
       </instancedMesh>
 
       {/* Atmospheric Coastal Particles */}

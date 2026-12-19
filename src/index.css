@@ -45,3 +45,12 @@
 ::-webkit-scrollbar-thumb:hover {
   background: rgba(56, 189, 248, 0.6);
 }
+
+@media (max-height: 480px) {
+  .city-guide-panel {
+    top: 5.25rem;
+    bottom: auto;
+    max-height: calc(100dvh - 7rem);
+    overflow-y: auto;
+  }
+}

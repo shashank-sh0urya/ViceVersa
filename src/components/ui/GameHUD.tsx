@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Car,
   ChevronDown,
@@ -66,6 +66,46 @@ export function GameHUD({
 }: GameHUDProps) {
   const [dockCollapsed, setDockCollapsed] = useState(false);
   const [showNearbyDrawer, setShowNearbyDrawer] = useState(false);
+  const [visitedDistricts, setVisitedDistricts] = useState(() => new Set([telemetry.district]));
+  const [visitedVenueIds, setVisitedVenueIds] = useState(() => new Set<string>());
+  const [cruiseDistance, setCruiseDistance] = useState(0);
+  const previousVehiclePosition = useRef<{ x: number; z: number } | null>(null);
+
+  useEffect(() => {
+    setVisitedDistricts((districts) => {
+      if (districts.has(telemetry.district)) return districts;
+      return new Set(districts).add(telemetry.district);
+    });
+
+    const nearVenueId = telemetry.nearVenueId;
+    if (nearVenueId) {
+      setVisitedVenueIds((venues) => {
+        if (venues.has(nearVenueId)) return venues;
+        return new Set(venues).add(nearVenueId);
+      });
+    }
+
+    if (!telemetry.inVehicleId) {
+      previousVehiclePosition.current = null;
+      return;
+    }
+
+    const previousPosition = previousVehiclePosition.current;
+    if (previousPosition) {
+      const distance = Math.hypot(
+        telemetry.x - previousPosition.x,
+        telemetry.z - previousPosition.z,
+      );
+      if (distance > 0) setCruiseDistance((total) => total + distance);
+    }
+    previousVehiclePosition.current = { x: telemetry.x, z: telemetry.z };
+  }, [
+    telemetry.district,
+    telemetry.inVehicleId,
+    telemetry.nearVenueId,
+    telemetry.x,
+    telemetry.z,
+  ]);
 
   const nearPlayer = telemetry.nearPlayerUid
     ? remotePlayers.find((p) => p.uid === telemetry.nearPlayerUid) || null
@@ -75,6 +115,12 @@ export function GameHUD({
     : null;
 
   const toMapPct = (v: number) => ((v + 200) / 400) * 100;
+  const objectives = [
+    { label: 'Explore 3 districts', value: `${Math.min(visitedDistricts.size, 3)}/3`, complete: visitedDistricts.size >= 3 },
+    { label: 'Discover a venue', value: `${Math.min(visitedVenueIds.size, 1)}/1`, complete: visitedVenueIds.size >= 1 },
+    { label: 'Cruise 100 metres', value: `${Math.min(Math.floor(cruiseDistance), 100)}m`, complete: cruiseDistance >= 100 },
+  ];
+  const nextObjective = objectives.find((objective) => !objective.complete);
 
   return (
     <div className="fixed inset-0 z-20 pointer-events-none">
@@ -251,6 +297,56 @@ export function GameHUD({
           </div>
         </div>
       )}
+
+      {/* Session objectives give players a clear, lightweight reason to explore. */}
+      <div className="city-guide-panel pointer-events-auto fixed bottom-24 left-4 hidden w-[270px] overflow-hidden rounded-2xl border border-white/15 bg-[#080d18]/80 shadow-[0_16px_50px_rgba(0,0,0,0.35)] backdrop-blur-xl sm:block">
+        <div className="flex items-center justify-between border-b border-white/10 px-4 py-3">
+          <div>
+            <p className="text-[9px] font-semibold uppercase tracking-[0.22em] text-cyan-200/80">City guide</p>
+            <p className="mt-0.5 text-xs font-semibold text-white">Tonight's objectives</p>
+          </div>
+          <span className="rounded-full border border-white/10 bg-white/5 px-2 py-1 text-[9px] uppercase tracking-wider text-slate-400">
+            Session
+          </span>
+        </div>
+        <div className="space-y-3 px-4 py-3">
+          {objectives.map((objective) => (
+            <div key={objective.label} className="flex items-center justify-between gap-3">
+              <span className={`text-[11px] ${objective.complete ? 'text-emerald-200' : 'text-slate-300'}`}>
+                {objective.complete && <span className="mr-1.5 text-emerald-300">✓</span>}
+                {objective.label}
+              </span>
+              <span className={`font-mono-tabular text-[10px] ${objective.complete ? 'text-emerald-300' : 'text-slate-500'}`}>
+                {objective.value}
+              </span>
+            </div>
+          ))}
+        </div>
+        {nextObjective && (
+          <button
+            onClick={() => {
+              if (nextObjective.label === 'Explore 3 districts') onOpenModal('map');
+              else if (nextObjective.label === 'Discover a venue') onOpenModal('dating');
+              else onSpawnVehicle();
+            }}
+            className="flex w-full items-center justify-between border-t border-white/10 bg-white/[0.035] px-4 py-2.5 text-left text-[10px] font-semibold text-cyan-100 transition hover:bg-white/[0.08] cursor-pointer"
+          >
+            <span>
+              {nextObjective.label === 'Explore 3 districts'
+                ? 'Choose a district'
+                : nextObjective.label === 'Discover a venue'
+                  ? 'Find a hotspot'
+                  : 'Call a ride'}
+            </span>
+            <span aria-hidden="true">→</span>
+          </button>
+        )}
+        {!nextObjective && (
+          <div className="border-t border-emerald-300/15 bg-emerald-300/[0.06] px-4 py-2.5 text-[10px] font-semibold text-emerald-200">
+            City explored. Make your own story.
+          </div>
+        )}
+      </div>
 
       {/* Contextual Action Prompts above Bottom Dock */}
       <div className="pointer-events-auto fixed bottom-24 left-1/2 -translate-x-1/2 flex flex-col items-center gap-2">

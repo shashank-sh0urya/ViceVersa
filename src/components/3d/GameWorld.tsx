@@ -58,7 +58,7 @@ export function GameWorld(props: GameWorldProps) {
     : props.quality === 'low'
       ? [0.75, 1]
       : props.quality === 'medium'
-        ? [1, 1.5]
+        ? [1, 1.25]
         : [1, 2];
 
   useEffect(() => {

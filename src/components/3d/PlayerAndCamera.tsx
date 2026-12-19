@@ -66,6 +66,23 @@ const _camTarget = new THREE.Vector3();
 const _camDesired = new THREE.Vector3();
 const _forward = new THREE.Vector3();
 const _right = new THREE.Vector3();
+const _camDirection = new THREE.Vector3();
+const _camIntersection = new THREE.Vector3();
+const _camRay = new THREE.Ray();
+const CAMERA_BUILDING_BOUNDS = CITY_BUILDINGS.map(
+  (building) => new THREE.Box3(
+    new THREE.Vector3(
+      building.x - building.halfW - 0.8,
+      0,
+      building.z - building.halfD - 0.8,
+    ),
+    new THREE.Vector3(
+      building.x + building.halfW + 0.8,
+      building.height + 5,
+      building.z + building.halfD + 0.8,
+    ),
+  ),
+);
 
 function resolveCollisions(
   x: number,
@@ -162,6 +179,8 @@ export function PlayerAndCamera({
     vy: 0,
     rotY: -Math.PI / 2,
     animState: 'idle' as AnimState,
+    moveVelocityX: 0,
+    moveVelocityZ: 0,
     inVehicleId: null as string | null,
     vehicleColor: equippedVehicleColor,
     vehicleSpeed: 0,
@@ -288,6 +307,8 @@ export function PlayerAndCamera({
       s.isDriver = false;
       s.passengerOfUid = null;
       s.vehicleSpeed = 0;
+      s.moveVelocityX = 0;
+      s.moveVelocityZ = 0;
       s.x = tp.x;
       s.z = tp.z;
       s.y = resolveTerrainHeight(tp.x, tp.z);
@@ -338,11 +359,15 @@ export function PlayerAndCamera({
         s.isDriver = false;
         s.passengerOfUid = null;
         s.vehicleSpeed = 0;
+        s.moveVelocityX = 0;
+        s.moveVelocityZ = 0;
         s.animState = 'idle';
       } else {
         // Check personal vehicle proximity first
         const distPersonal = Math.hypot(s.personalCar.x - s.x, s.personalCar.z - s.z);
         if (distPersonal < 6.0) {
+          s.moveVelocityX = 0;
+          s.moveVelocityZ = 0;
           s.inVehicleId = equippedSpec.id;
           s.isDriver = true;
           s.x = s.personalCar.x;
@@ -354,6 +379,8 @@ export function PlayerAndCamera({
           // Check parked city vehicles
           for (const pv of INITIAL_PARKED_VEHICLES) {
             if (Math.hypot(pv.x - s.x, pv.z - s.z) < 6.0) {
+              s.moveVelocityX = 0;
+              s.moveVelocityZ = 0;
               s.inVehicleId = pv.specId;
               s.vehicleColor = pv.color;
               s.isDriver = true;
@@ -447,24 +474,31 @@ export function PlayerAndCamera({
         const moveDirX = _forward.x * normF + _right.x * normS;
         const moveDirZ = _forward.z * normF + _right.z * normS;
         const moveMag = Math.hypot(moveDirX, moveDirZ);
+        const targetSpeed = moveMag > 0.08
+          ? (sprint ? 11.2 : 6.0) * Math.min(1, moveMag)
+          : 0;
+        const targetVelocityX = moveMag > 0.08 ? (moveDirX / moveMag) * targetSpeed : 0;
+        const targetVelocityZ = moveMag > 0.08 ? (moveDirZ / moveMag) * targetSpeed : 0;
+        const acceleration = moveMag > 0.08 ? (sprint ? 12 : 15) : 13;
+        s.moveVelocityX = THREE.MathUtils.damp(s.moveVelocityX, targetVelocityX, acceleration, delta);
+        s.moveVelocityZ = THREE.MathUtils.damp(s.moveVelocityZ, targetVelocityZ, acceleration, delta);
+        s.vehicleSpeed = Math.hypot(s.moveVelocityX, s.moveVelocityZ);
 
-        const moveSpeed = sprint ? 11.2 : 6.0;
-        if (moveMag > 0.08) {
-          const targetRot = Math.atan2(moveDirX, moveDirZ);
+        if (s.vehicleSpeed > 0.15) {
+          const targetRot = Math.atan2(s.moveVelocityX, s.moveVelocityZ);
           // Shortest angular interpolation
           let diff = targetRot - s.rotY;
           while (diff > Math.PI) diff -= Math.PI * 2;
           while (diff < -Math.PI) diff += Math.PI * 2;
           s.rotY += diff * (1 - Math.exp(-12 * delta));
 
-          const nextX = s.x + (moveDirX / moveMag) * moveSpeed * Math.min(1, moveMag) * delta;
-          const nextZ = s.z + (moveDirZ / moveMag) * moveSpeed * Math.min(1, moveMag) * delta;
+          const nextX = s.x + s.moveVelocityX * delta;
+          const nextZ = s.z + s.moveVelocityZ * delta;
           const resolved = resolveCollisions(nextX, nextZ, 0.55);
           s.x = resolved.x;
           s.z = resolved.z;
-          s.vehicleSpeed = moveSpeed * Math.min(1, moveMag);
-        } else {
-          s.vehicleSpeed = 0;
+          if (Math.abs(resolved.x - nextX) > 0.01) s.moveVelocityX = 0;
+          if (Math.abs(resolved.z - nextZ) > 0.01) s.moveVelocityZ = 0;
         }
 
         // Jump & Gravity
@@ -482,8 +516,8 @@ export function PlayerAndCamera({
 
         if (s.y > groundY + 0.12) {
           s.animState = 'jump';
-        } else if (moveMag > 0.12) {
-          s.animState = sprint ? 'run' : 'walk';
+        } else if (s.vehicleSpeed > 0.45) {
+          s.animState = sprint && s.vehicleSpeed > 7 ? 'run' : 'walk';
         } else if (activeEmote) {
           s.animState = (activeEmote === 'dance' || activeEmote === 'wave' || activeEmote === 'sit')
             ? (activeEmote as AnimState)
@@ -518,6 +552,20 @@ export function PlayerAndCamera({
       _camTarget.y + Math.sin(pitch) * dist,
       _camTarget.z + Math.cos(yaw) * Math.cos(pitch) * dist,
     );
+    _camDirection.subVectors(_camDesired, _camTarget);
+    const desiredDistance = _camDirection.length();
+    _camDirection.normalize();
+    _camRay.set(_camTarget, _camDirection);
+    let safeDistance = desiredDistance;
+    for (const bounds of CAMERA_BUILDING_BOUNDS) {
+      const hit = _camRay.intersectBox(bounds, _camIntersection);
+      if (hit) {
+        safeDistance = Math.min(safeDistance, hit.distanceTo(_camTarget) - 0.45);
+      }
+    }
+    if (safeDistance < desiredDistance) {
+      _camDesired.copy(_camTarget).addScaledVector(_camDirection, Math.max(2.4, safeDistance));
+    }
 
     camera.position.x = THREE.MathUtils.damp(camera.position.x, _camDesired.x, 10, delta);
     camera.position.y = THREE.MathUtils.damp(camera.position.y, Math.max(0.8, _camDesired.y), 10, delta);

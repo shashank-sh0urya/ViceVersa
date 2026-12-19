@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged, signOut, type User } from 'firebase/auth';
 import { auth } from './services/firebase';
 import {
@@ -16,12 +16,10 @@ import {
 import { MultiplayerManager } from './services/MultiplayerManager';
 import { DEFAULT_AVATAR, VENUES } from './shared/worldData';
 import { audioEngine } from './utils/proceduralAudio';
-import { GameWorld } from './components/3d/GameWorld';
 import type { LocalPlayerTelemetry, PlayerInputState } from './components/3d/PlayerAndCamera';
 import { ErrorBoundary } from './components/ui/ErrorBoundary';
 import { UserAuthentication } from './components/ui/UserAuthentication';
 import { MainMenu, type MenuModalTab } from './components/ui/MainMenu';
-import { CharacterCustomizer } from './components/ui/CharacterCustomizer';
 import { MobileControls } from './components/ui/MobileControls';
 import { GameHUD } from './components/ui/GameHUD';
 import { InteractionManager } from './components/ui/InteractionManager';
@@ -42,6 +40,15 @@ import type {
 } from './types/game';
 
 type ActiveModal = MenuModalTab | 'map' | null;
+
+const GameWorld = lazy(() =>
+  import('./components/3d/GameWorld').then((module) => ({ default: module.GameWorld })),
+);
+const CharacterCustomizer = lazy(() =>
+  import('./components/ui/CharacterCustomizer').then((module) => ({
+    default: module.CharacterCustomizer,
+  })),
+);
 
 function ViceverseApp() {
   const [authReady, setAuthReady] = useState(false);
@@ -358,30 +365,48 @@ function ViceverseApp() {
 
   return (
     <div className="relative w-full h-full overflow-hidden bg-[#070913]">
-      {/* Live 3D Vice City Bay World (always rendered behind menu & HUD) */}
-      <GameWorld
-        isMenuMode={!inWorld || !profile || !account}
-        isModalOpen={isModalOpen}
-        timeOfDay={timeOfDay}
-        quality={account?.qualityPreset || 'medium'}
-        selfUid={firebaseUser?.uid || ''}
-        username={profile?.username || 'Citizen'}
-        avatar={profile?.avatar || DEFAULT_AVATAR}
-        equippedVehicleId={profile?.equippedVehicleId || 'breeze_cabrio'}
-        equippedVehicleColor={profile?.equippedVehicleColor || '#06b6d4'}
-        activeEmote={activeEmote}
-        inputRef={inputRef}
-        teleportRequestRef={teleportRequestRef}
-        spawnPersonalVehicleRef={spawnPersonalVehicleRef}
-        toggleVehicleRef={toggleVehicleRef}
-        boardPassengerRef={boardPassengerRef}
-        remotePlayers={remotePlayers}
-        blockedUids={blockedUids}
-        onTelemetry={setTelemetry}
-        onSyncNetwork={handleSyncNetwork}
-        onSelectRemotePlayer={(uid) => setSelectedPlayerUid(uid)}
-        onInteractVenue={() => setActiveModal('dating')}
-      />
+      {/* Keep the interface responsive while the 3D world downloads separately. */}
+      <Suspense
+        fallback={
+          <div
+            className="pointer-events-none fixed inset-0 z-0 flex items-center justify-center bg-[#080b18] text-slate-200"
+            role="status"
+            aria-live="polite"
+          >
+            <div className="flex items-center gap-3 rounded-2xl border border-white/10 bg-slate-950/60 px-5 py-4 backdrop-blur-xl">
+              <span className="h-4 w-4 animate-spin rounded-full border-2 border-cyan-200/30 border-t-cyan-200" />
+              <span>
+                <span className="block text-xs font-semibold tracking-wide text-white">Preparing Vice City Bay</span>
+                <span className="mt-0.5 block text-[10px] text-slate-400">Loading the 3D world…</span>
+              </span>
+            </div>
+          </div>
+        }
+      >
+        <GameWorld
+          isMenuMode={!inWorld || !profile || !account}
+          isModalOpen={isModalOpen}
+          timeOfDay={timeOfDay}
+          quality={account?.qualityPreset || 'medium'}
+          selfUid={firebaseUser?.uid || ''}
+          username={profile?.username || 'Citizen'}
+          avatar={profile?.avatar || DEFAULT_AVATAR}
+          equippedVehicleId={profile?.equippedVehicleId || 'breeze_cabrio'}
+          equippedVehicleColor={profile?.equippedVehicleColor || '#06b6d4'}
+          activeEmote={activeEmote}
+          inputRef={inputRef}
+          teleportRequestRef={teleportRequestRef}
+          spawnPersonalVehicleRef={spawnPersonalVehicleRef}
+          toggleVehicleRef={toggleVehicleRef}
+          boardPassengerRef={boardPassengerRef}
+          remotePlayers={remotePlayers}
+          blockedUids={blockedUids}
+          onTelemetry={setTelemetry}
+          onSyncNetwork={handleSyncNetwork}
+          onSelectRemotePlayer={(uid) => setSelectedPlayerUid(uid)}
+          onInteractVenue={() => setActiveModal('dating')}
+        />
+      </Suspense>
 
       {/* Gate 1: Sign-In & 18+ Registration */}
       {(!firebaseUser || needsRegistration || !profile || !account) && (
@@ -482,27 +507,35 @@ function ViceverseApp() {
 
       {/* Modals */}
       {firebaseUser && profile && account && activeModal === 'customize' && (
-        <CharacterCustomizer
-          initialAvatar={profile.avatar}
-          initialUsername={profile.username}
-          initialBio={profile.bio}
-          ownedOutfits={account.ownedOutfits}
-          onSave={async (data) => {
-            await updatePublicProfile(firebaseUser.uid, {
-              username: data.username,
-              bio: data.bio,
-              avatar: data.avatar,
-            });
-            setProfile((p) => (p ? { ...p, ...data } : p));
-            mpRef.current?.sendProfileUpdate({
-              username: data.username,
-              avatar: data.avatar,
-              vehicleColor: profile.equippedVehicleColor,
-            });
-            showToast('Appearance saved.');
-          }}
-          onClose={() => setActiveModal(null)}
-        />
+        <Suspense
+          fallback={
+            <div className="fixed inset-0 z-30 flex items-center justify-center bg-slate-950/75 text-sm text-slate-300">
+              Opening character studio…
+            </div>
+          }
+        >
+          <CharacterCustomizer
+            initialAvatar={profile.avatar}
+            initialUsername={profile.username}
+            initialBio={profile.bio}
+            ownedOutfits={account.ownedOutfits}
+            onSave={async (data) => {
+              await updatePublicProfile(firebaseUser.uid, {
+                username: data.username,
+                bio: data.bio,
+                avatar: data.avatar,
+              });
+              setProfile((p) => (p ? { ...p, ...data } : p));
+              mpRef.current?.sendProfileUpdate({
+                username: data.username,
+                avatar: data.avatar,
+                vehicleColor: profile.equippedVehicleColor,
+              });
+              showToast('Appearance saved.');
+            }}
+            onClose={() => setActiveModal(null)}
+          />
+        </Suspense>
       )}
 
       {firebaseUser && profile && account && (activeModal === 'social' || activeModal === 'dating') && (
